@@ -34,7 +34,7 @@ export function quotaError(status){
 }
 export function createQuotaReader({env=process.env,fetcher=globalThis.fetch,clock=Date.now,getConfig=()=>selectQuotaConfig(null,env)}={}){
   let cached={state:'disabled'},identity=null,pending=null,last=-Infinity,generation=0;
-  const get=()=>cached;
+  const get=()=>cached.state==='ok'&&Number.isFinite(cached.updatedAt)&&clock()-cached.updatedAt>=120000?{...cached,stale:true,errorCode:cached.errorCode??'expired'}:cached;
   async function refresh(){
     const config=getConfig(),{site,source}=config;
     const key=typeof config.key==='string'?config.key.trim():null;
