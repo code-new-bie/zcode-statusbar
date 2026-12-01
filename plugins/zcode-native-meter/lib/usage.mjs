@@ -2,6 +2,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { readSettings } from './settings.mjs';
+import { resolveContext,readProviderConfig } from './context.mjs';
 export const dbPath = () => process.env.ZCODE_USAGE_DB || join(homedir(), '.zcode','cli','db','db.sqlite');
 export const config=readSettings;
 export function periodStart(period, now=Date.now()){
@@ -13,7 +14,7 @@ export function periodStart(period, now=Date.now()){
 const num = x => typeof x === 'number' && Number.isFinite(x) && x >= 0 ? x : null;
 export function ratio(a,b) { return num(a) !== null && num(b) > 0 ? 100*a/b : null; }
 const col = (db,table) => new Set(db.prepare(`PRAGMA table_info(${table})`).all().map(r=>r.name));
-export function snapshot(sid, { path = dbPath(), settings = config(), now = Date.now(), period = 'today' } = {}) {
+export function snapshot(sid, { path = dbPath(), settings = config(), now = Date.now(), period = 'today', readProvider = readProviderConfig } = {}) {
   if (!sid) return {error:'未选择会话', sessionId:null};
   let db;
   try {
@@ -42,13 +43,14 @@ export function snapshot(sid, { path = dbPath(), settings = config(), now = Date
     const ms = row && num(row.first_token_at)!==null && num(row.completed_at)!==null ? row.completed_at-row.first_token_at : null;
     const model = row?.model_id ?? null;
     const provider = row?.provider_id ?? null;
-    const win = num(settings.contextWindows?.[`${provider}/${model}`] ?? settings.contextWindows?.[model]);
+    const resolved=resolveContext(settings,provider,model,readProvider);
+    const win=resolved.window;
     const contextPct = row && win>0 ? ratio(row.input_tokens,win) : null;
     const start=periodStart(period,now);
-    const global=shape(start===null?aggregate('','1=1'):aggregate('','completed_at>=?',start));
+    const global=shape(start===null?aggregate('','1=1'):aggregate('','completed_at>=? AND completed_at<=?',start,now));
     const day=period==='today'?global:null;
     const models = m.has('model_id') ? db.prepare(`${cte}SELECT model_id, ${totals} FROM model_usage WHERE ${done} AND ${where} GROUP BY model_id ORDER BY requests DESC LIMIT 30`).all(sid).map(r=>({model:r.model_id,...shape(r)})) : [];
-    return {sessionId:sid,main,family,agentCount,agents:agentRows,models,today:day,global,period,latest:row?{model,provider,input:num(row.input_tokens),output:num(row.output_tokens),ttftMs:num(row.time_to_first_token_ms),outputRate:ms>=200 && ms<3600000 && num(row.output_tokens)>0 ? row.output_tokens*1000/ms:null,completedAt:row.completed_at}:null,context:{used:row?num(row.input_tokens):null,window:win>0?win:null,modelKey:model?(provider?`${provider}/${model}`:model):null,pct:contextPct,estimated:true},sampledAt:now};
+    return {sessionId:sid,main,family,agentCount,agents:agentRows,models,today:day,global,period,periodStart:start,latest:row?{model,provider,input:num(row.input_tokens),output:num(row.output_tokens),ttftMs:num(row.time_to_first_token_ms),outputRate:ms>=200 && ms<3600000 && num(row.output_tokens)>0 ? row.output_tokens*1000/ms:null,completedAt:row.completed_at}:null,context:{used:row?num(row.input_tokens):null,window:win>0?win:null,source:resolved.source,override:resolved.override,modelKey:model?(provider?`${provider}/${model}`:model):null,pct:contextPct,estimated:true},sampledAt:now};
   } catch (e) {return {sessionId:sid,error:e.message,sampledAt:now};}
   finally {db?.close();}
 }

@@ -14,7 +14,8 @@ export async function activate(ctx){
     if(!sid)return;
     if(!force&&Date.now()-(times.get(sid)??0)<2500){show(sid);return;}
     times.set(sid,Date.now());
-    samples.set(sid,await usage(sid)); show(sid);
+    const data=await usage(sid);
+    if(visible.has(sid)){samples.set(sid,data);show(sid);}
   }
   async function syncQuota(){await quota.refresh();for(const sid of visible)show(sid);}
   async function updateVisible(sessions){
@@ -25,9 +26,9 @@ export async function activate(ctx){
   ctx.views.register('meter',{entry:'./dashboard/index.html',tools:{
     snapshot:{async run(input,{view}){
       const sid=view.sessionId, period=periods.has(input?.period)?input.period:'today';
-      await refresh(sid,true);
-      const data=period==='today'?samples.get(sid):await usage(sid,period);
-      void syncQuota();if(sid)show(sid);
+      const data=await usage(sid,period);
+      if(sid&&visible.has(sid)){samples.set(sid,data);times.set(sid,Date.now());show(sid);}
+      void syncQuota();
       return {usage:data??{error:'请从当前会话底栏打开'},rate:rates.get(sid)??null,quota:quota.get(),preferences:{mode:settings.statusMode??'compact',exact:settings.exact===true}};
     }},
     savePreferences:{async run(input,{view}){

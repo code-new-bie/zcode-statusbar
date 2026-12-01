@@ -1,6 +1,6 @@
 # ZCode Statusbar
 
-ZCode 原生底栏与用量监控插件，开发版 v0.2.0。内部插件名 `zcode-native-meter`。
+ZCode 原生底栏与用量监控插件，开发版 v0.3.0。内部插件名 `zcode-native-meter`。
 
 ## 核心约束
 
@@ -51,6 +51,16 @@ GLM 额度：设置 ZCODE_METER_QUOTA_SITE 为 cn 或 global，设置 ZCODE_METE
 - 上下文仍为最近完成主请求的估算，不自动猜测模型最大窗口。
 
 升级：在 ZCode 插件市场刷新 native-meter-local，然后更新/重装插件并重新打开会话。
+
+## v0.3.0
+
+- 用户实测 v0.2.0 可在 ZCode Desktop 4.0.0 加载、显示底栏及保存设置；v0.3.0 继续沿用已验证的原生扩展接口。
+- 紧凑面板：四项核心指标、明细行、并排上下文/套餐卡片、折叠子会话、模型重复图表精简。
+- 自动读取官方文档所述 ~/.zcode/v2/provider_config.json 中精确匹配 providerId + modelId 的 contextWindow；插件单独配置优先，无法匹配则未知。只读、仅输出窗口数值和来源，不读取登录凭证或返回完整供应商配置。
+- 可通过 ZCODE_METER_PROVIDER_CONFIG 指定测试用配置路径。内置推荐配置若未写入文件仍可能未知；不猜测模型上限。
+- 统计面板避免每次刷新重复查询会话树，周期切换丢弃过期响应；自然周期显示起始日。
+- 套餐接口仍需独立 Key，尚未接入 ZCode 登录账号额度。
+- 配置格式参考 https://zcode.z.ai/cn/docs/configuration 。
 
 ## 测试
 

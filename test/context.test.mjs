@@ -1,0 +1,10 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {mkdtempSync,writeFileSync,readFileSync,rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {resolveContext,readProviderConfig} from '../plugins/zcode-native-meter/lib/context.mjs';
+const config={config:{modelConfigRules:{manualProviderModelRules:[{providerId:'p',modelId:'m',config:{properties:{contextWindow:512000}}}],providerModelRules:[{providerId:'other',modelId:'m',config:{properties:{contextWindow:128000}}}]},providerConfigRules:{providerRules:[{apiKey:'NEVER_RETURN'}]}}};
+test('context reads only exact provider/model rule and respects explicit override',()=>{const read=()=>config;assert.deepEqual(resolveContext({},'p','m',read),{window:512000,source:'zcode-config',override:null});assert.equal(resolveContext({},'other','m',read).window,128000);assert.equal(resolveContext({},'unknown','m',read).window,null);assert.equal(resolveContext({contextWindows:{'p/m':1000000}},'p','m',()=>{throw Error('should not read')} ).window,1000000);assert.equal(resolveContext({contextWindows:{m:200000}},'p','m',read).source,'plugin-model');});
+test('read-only model config and malformed config fallback',t=>{const dir=mkdtempSync(join(tmpdir(),'meter-model-'));t.after(()=>rmSync(dir,{recursive:true,force:true}));const path=join(dir,'provider_config.json');const raw=JSON.stringify(config);writeFileSync(path,raw);const r=resolveContext({},'p','m',()=>readProviderConfig(path));assert.equal(r.window,512000);assert.ok(!JSON.stringify(r).includes('NEVER_RETURN'));assert.equal(readFileSync(path,'utf8'),raw);writeFileSync(path,'{');assert.equal(resolveContext({},'p','m',()=>readProviderConfig(path)).window,null);});
+test('invalid and duplicate config entries are not guessed',()=>{const read=()=>({config:{modelConfigRules:{providerModelRules:[{providerId:'p',modelId:'m',config:{properties:{contextWindow:0}}}]}}});assert.equal(resolveContext({},'p','m',read).window,null);});

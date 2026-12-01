@@ -1,6 +1,6 @@
 {
   "name":"zcode-native-meter",
-  "version":"0.2.0",
+  "version":"0.3.0",
   "description":"Read-only usage monitor with native composer status. ZCode Desktop 3.18.2+.",
   "description_i18n":{"zh-CN":"原生底栏、只读用量监控、套餐额度和会话统计"},
   "author":{"name":"code-new-bie"},
