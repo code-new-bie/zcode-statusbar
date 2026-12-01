@@ -4,13 +4,17 @@
 
 ## 自动化门禁
 
-- Windows 和 Ubuntu；Node 22.13.0 及最新 22.x。
+- Windows 和 Ubuntu；Node 22.13.0、22.x，以及与已反馈实机 CLI 一致的 24.9.0。
 - 统计口径、部分缺失数据、父子会话隔离、来源隔离、原生超时回退、归档去重/删除后保留、真实 worker 执行、源 SQLite 哈希不变。
 - 代表性大数据 fixture 检查（50,000 请求），记录查询耗时，不将共享 CI 耗时当作客户端 SLA。
 - ZIP 包仅包含 marketplace.json、README、assets、plugins、docs；版本一致；SHA-256 文件。
 - 不包含 ASAR 补丁、UI Automation、登录账号采集或后台归档脚本。
 
-## ZCode 4.0.0 Windows 实机门禁（待实际执行）
+## 验收记录
+
+[v0.9.2 验收记录](ACCEPTANCE-0.9.2.md)：已通过四组 CI、ZIP 构建与用户反馈的本地数据库结构检测；新增 Node 24.9.0 全量 CI 和其他实机门禁仍待实际结果。
+
+## ZCode 4.0.0 Windows 实机门禁（部分已执行）
 
 只读检查与 SHA-256 记录方法：[实机验收指南](WINDOWS-VERIFICATION.md)。该命令不能替代插件宿主、界面及长期运行验收。
 

@@ -44,4 +44,4 @@ $LASTEXITCODE
 
 ## 候选发行
 
-GitHub Actions → CI → Run workflow（main）→ 勾选 publish_candidate。四组测试和 ZIP 校验均成功后才发布 0.x GitHub prerelease。重复版本不覆盖已发布的 Release；新修复必须提升版本。该流程不发布 1.0.0 或其他正式版本。正式发布仍按验收清单决定。
+GitHub Actions → CI → Run workflow（main）→ 勾选 publish_candidate。全部矩阵测试和 ZIP 校验均成功后才发布 0.x GitHub prerelease。重复版本不覆盖已发布的 Release；新修复必须提升版本。该流程不发布 1.0.0 或其他正式版本。正式发布仍按验收清单决定。
