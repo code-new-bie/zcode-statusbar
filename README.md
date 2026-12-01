@@ -1,6 +1,6 @@
 # ZCode Statusbar
 
-ZCode 原生底栏与用量监控插件，开发版 v0.6.0。内部插件名 `zcode-native-meter`。
+ZCode 原生底栏与用量监控插件，开发版 v0.6.1。内部插件名 `zcode-native-meter`。
 
 ## 核心约束
 
@@ -90,6 +90,12 @@ GLM 额度：设置 ZCODE_METER_QUOTA_SITE 为 cn 或 global，设置 ZCODE_METE
 - 额度诊断区分未配置、401/403、429、5xx、超时、网络及响应格式错误；同身份刷新失败保留最后成功数据并标记过期，过期额度不显示在底栏。切换身份立即清空旧额度。
 - 连接诊断显示数据库、原生上下文及原生设置能力状态，不返回凭据。
 - 增加市场展示名、双语简介、分类及 HTTPS SVG 图标。安装标识保持 zcode-native-meter@native-meter-local，原配置不变。图标显示取决于宿主和网络；无网络时宿主使用默认图标。
+
+## v0.6.1：登录账号额度接入准备
+
+- 新增 account 模式及原生账号模型识别诊断。当前 ZCode 公开扩展能力表尚未开放账号额度，因此此模式明确显示未支持，不读取账号凭据、不调用私有 IPC、不发送独立 Key、不读取跨账号缓存。
+- 原有独立套餐模式继续可用；当前会话为账号模型时明确提示独立额度可能不是当前账号额度。
+- 完整上游接入契约见 [docs/account-quota-integration.md](docs/account-quota-integration.md)。这不是已实现的账号额度查询；等待宿主提供只读、身份隔离的能力后才能真正接入。
 
 ## 测试
 

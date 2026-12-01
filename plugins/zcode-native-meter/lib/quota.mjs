@@ -12,10 +12,12 @@ export function parseQuota(body) {
   if (!result.hours5&&!result.weekly&&!result.mcp) throw Error('未识别套餐窗口');
   return result;
 }
-export const quotaModes=['auto','cn','global','environment','disabled'];
+export const quotaModes=['auto','account','cn','global','environment','disabled'];
 export function selectQuotaConfig(values,env=process.env){
   const mode=values?.quota_mode??'auto';
   if(mode==='disabled')return {site:null,key:null,source:'disabled',mode};
+  // Account quota must use a host-authorized account snapshot, not an independent Key.
+  if(mode==='account')return {site:null,key:null,source:'account',mode};
   if(mode==='cn'||mode==='global')return {site:mode,key:typeof values?.quota_key==='string'?values.quota_key.trim():null,source:'plugin',mode};
   if(mode!=='environment'&&mode!=='auto')return {site:null,key:null,source:'invalid',mode:'invalid'};
   // Auto only recognizes an explicitly configured independent environment pair.
@@ -41,7 +43,7 @@ export function createQuotaReader({env=process.env,fetcher=globalThis.fetch,cloc
       identity={site,key,source};generation++;pending=null;last=-Infinity;cached={state:'disabled',source};
     }
     const info=quotaConfigSummary(config);
-    if(!['cn','global'].includes(site)||!key)return cached={state:'disabled',...info,reason:source==='disabled'?'turned-off':source==='invalid'?'invalid-mode':!['cn','global'].includes(site)?'missing-region':'missing-key'};
+    if(!['cn','global'].includes(site)||!key)return cached={state:'disabled',...info,reason:source==='account'?'account-api-unavailable':source==='disabled'?'turned-off':source==='invalid'?'invalid-mode':!['cn','global'].includes(site)?'missing-region':'missing-key'};
     if(pending)return pending;
     if(clock()-last<60000)return cached;
     last=clock();

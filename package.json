@@ -1,1 +1,1 @@
-{"name":"zcode-native-meter-marketplace","private":true,"version":"0.6.0","engines":{"node":">=22.13.0"},"scripts":{"test":"node --test"}}
+{"name":"zcode-native-meter-marketplace","private":true,"version":"0.6.1","engines":{"node":">=22.13.0"},"scripts":{"test":"node --test"}}
