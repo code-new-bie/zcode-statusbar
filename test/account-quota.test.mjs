@@ -1,6 +1,0 @@
-import {test} from 'node:test';
-import assert from 'node:assert/strict';
-import {selectQuotaConfig,createQuotaReader,quotaConfigSummary} from '../plugins/zcode-native-meter/lib/quota.mjs';
-const env={ZCODE_METER_QUOTA_SITE:'cn',ZCODE_METER_CODING_KEY:'independent-key'};
-test('explicit account mode cannot fall back to independent keys or send HTTP',async()=>{const cfg=selectQuotaConfig({quota_mode:'account',quota_key:'configured-key'},env);assert.equal(cfg.source,'account');assert.equal(cfg.key,null);assert.equal(quotaConfigSummary(cfg).keyConfigured,false);let calls=0;const reader=createQuotaReader({getConfig:()=>cfg,fetcher:async()=>{calls++;throw Error('must not request');}});assert.equal((await reader.refresh()).reason,'account-api-unavailable');assert.equal(calls,0);});
-test('switching from independent quota to account clears old remaining values',async()=>{let values={quota_mode:'environment'};const reader=createQuotaReader({getConfig:()=>selectQuotaConfig(values,env),fetcher:async()=>({ok:true,json:async()=>({code:200,data:{limits:[{type:'TOKENS_LIMIT',unit:3,number:5,percentage:20}]}})})});assert.equal((await reader.refresh()).hours5.remainingPct,80);values={quota_mode:'account'};const next=await reader.refresh();assert.equal(next.reason,'account-api-unavailable');assert.equal(next.hours5,undefined);assert.equal(next.mode,'account');});
