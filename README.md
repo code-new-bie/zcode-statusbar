@@ -1,6 +1,6 @@
 # ZCode Statusbar
 
-ZCode 原生底栏与用量监控插件，开发版 v0.7.1。内部插件名 `zcode-native-meter`。
+ZCode 原生底栏与用量监控插件，开发版 v0.8.0。内部插件名 `zcode-native-meter`。
 
 ## 核心约束
 
@@ -96,6 +96,23 @@ GLM 额度：设置 ZCODE_METER_QUOTA_SITE 为 cn 或 global，设置 ZCODE_METE
 - 移除未完成的登录账号额度模式及 Windows UI Automation 手动采集方案；不包含采集脚本、相关界面或后台任务。
 - 登录账号额度暂不支持，待 ZCode 提供正式的只读扩展接口再实现。独立 Coding Plan Key 查询及原生上下文、用量监控保持不变。
 - 旧 `quota_mode=account` 安全回退到 `disabled`，不会自动使用独立 Key 或环境变量。若要启用独立额度查询，请重新选择对应来源并保存。
+
+## v0.8.0：稳定性与高级统计
+
+- 底栏使用轻量查询，不读取全局、模型分组及子会话明细；详情 10 秒刷新/缓存，手动刷新绕过缓存。SQLite 查询使用一致性只读事务。缓存字段缺失、负数或超过输入量时显示未知，不当作零。
+- 最近 30 次已完成模型请求、所选周期单会话消耗排行（前 20，父子不重复归集）、当前会话树已结束工具调用统计（前 50，区分完成、错误、取消）。缺少 tool_usage 表时明确显示不可用。
+- 独立归档默认关闭且不会自动创建。勾选确认后手动同步，使用源 model_usage.id 主键去重；同源路径重复同步更新原记录，源会话删除后已归档记录保留。仅保留数字、模型/供应商和哈希化标识，不保存标题、提示词、凭据、原始 payload。归档与实时累计分开，不能相加。
+- 归档为按需全量核对（幂等 upsert），不是自动增量备份；删除前未同步的请求无法恢复。不同源数据库路径会分开归档，复制/迁移数据库可能重复计算；当前不自动合并。文件 ~/.zcode/native-meter/archive.sqlite，可在插件停用时手动删除以清除已保留数据。
+- 面板归档在工作线程运行；宿主如不支持 worker_threads，可在仓库目录使用 CLI：
+
+```text
+node plugins/zcode-native-meter/cli.mjs --archive sync --confirm-local-retention
+node plugins/zcode-native-meter/cli.mjs --archive summary
+node plugins/zcode-native-meter/cli.mjs --archive export
+```
+
+最后一条输出 JSON Lines 到 stdout，可自行重定向至本地文件（不要公开用量数据）。登录账号额度仍未接入，不使用 UI Automation。
+- 官方表字段依据：https://github.com/zai-org/ZCode/blob/main/apps/zcode-cli/packages/adapters/src/storage/session-store/schema.baseline.sql 。真实 4.0.0 安装验证仍为发布门禁。
 
 ## 测试
 

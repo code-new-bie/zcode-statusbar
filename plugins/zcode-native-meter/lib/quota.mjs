@@ -38,8 +38,8 @@ export function createQuotaReader({env=process.env,fetcher=globalThis.fetch,cloc
   async function refresh(){
     const config=getConfig(),{site,source}=config;
     const key=typeof config.key==='string'?config.key.trim():null;
-    if(!identity||identity.site!==site||identity.key!==key||identity.source!==source){
-      identity={site,key,source};generation++;pending=null;last=-Infinity;cached={state:'disabled',source};
+    if(!identity||identity.site!==site||identity.key!==key||identity.source!==source||identity.mode!==config.mode){
+      identity={site,key,source,mode:config.mode};generation++;pending=null;last=-Infinity;cached={state:'disabled',source};
     }
     const info=quotaConfigSummary(config);
     if(!['cn','global'].includes(site)||!key)return cached={state:'disabled',...info,reason:source==='disabled'?'turned-off':source==='invalid'?'invalid-mode':!['cn','global'].includes(site)?'missing-region':'missing-key'};
