@@ -1,1 +1,36 @@
-{"name":"native-meter-local","description":"ZCode 原生用量监控","owner":{"name":"code-new-bie"},"plugins":[{"name":"zcode-native-meter","source":"./plugins/zcode-native-meter","version":"0.5.0","description":"只读用量监控与原生底栏"}]}
+{
+  "name": "native-meter-local",
+  "description": "ZCode 原生用量监控",
+  "owner": {
+    "name": "code-new-bie"
+  },
+  "plugins": [
+    {
+      "name": "zcode-native-meter",
+      "source": "./plugins/zcode-native-meter",
+      "version": "0.6.0",
+      "description": "Native statusbar and local usage analytics. No client patching.",
+      "displayName": "ZCode Statusbar",
+      "displayName_i18n": {
+        "zh-CN": "ZCode 用量监控",
+        "en": "ZCode Statusbar"
+      },
+      "description_i18n": {
+        "zh-CN": "原生状态栏、Token 用量、上下文构成和可选 Coding Plan 套餐额度。无需修改客户端。",
+        "en": "Native statusbar, token analytics, context composition and optional Coding Plan quota."
+      },
+      "icon": "https://raw.githubusercontent.com/code-new-bie/zcode-statusbar/main/assets/icon.svg",
+      "category": "developer-tools",
+      "keywords": [
+        "zcode",
+        "statusbar",
+        "tokens",
+        "context",
+        "quota"
+      ],
+      "author": {
+        "name": "code-new-bie"
+      }
+    }
+  ]
+}

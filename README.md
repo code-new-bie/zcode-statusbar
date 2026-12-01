@@ -1,6 +1,6 @@
 # ZCode Statusbar
 
-ZCode 原生底栏与用量监控插件，开发版 v0.5.0。内部插件名 `zcode-native-meter`。
+ZCode 原生底栏与用量监控插件，开发版 v0.6.0。内部插件名 `zcode-native-meter`。
 
 ## 核心约束
 
@@ -82,6 +82,14 @@ GLM 额度：设置 ZCODE_METER_QUOTA_SITE 为 cn 或 global，设置 ZCODE_METE
 - 流式 TPS 为估算，final 事件为宿主报告值；首字延迟优先使用 final 事件。
 
 上游依据（公开源码 main）：https://github.com/zai-org/ZCode/blob/main/packages/shared/src/extension-host/capabilities.ts 、https://github.com/zai-org/ZCode/blob/main/packages/shared/src/zcode-protocol-v4/context-composition/contract.ts 、https://github.com/zai-org/ZCode/blob/main/docs/plugins/extension-host.md 。
+
+## v0.6.0
+
+- 监控面板新增套餐来源下拉框，使用宿主 `settings.update` 仅修改本插件的 quota_mode；旧宿主请在插件管理中填写文本。密钥仍只通过原生敏感字段输入。
+- 默认 auto：识别已配置的独立环境变量（地区 + Key）；不会自动使用登录账号凭证，不猜测 Key 应发往哪个地区。已保存的旧 environment/cn/global/disabled 值保持兼容。
+- 额度诊断区分未配置、401/403、429、5xx、超时、网络及响应格式错误；同身份刷新失败保留最后成功数据并标记过期，过期额度不显示在底栏。切换身份立即清空旧额度。
+- 连接诊断显示数据库、原生上下文及原生设置能力状态，不返回凭据。
+- 增加市场展示名、双语简介、分类及 HTTPS SVG 图标。安装标识保持 zcode-native-meter@native-meter-local，原配置不变。图标显示取决于宿主和网络；无网络时宿主使用默认图标。
 
 ## 测试
 

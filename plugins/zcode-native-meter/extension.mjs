@@ -1,13 +1,13 @@
 import { status } from './lib/format.mjs';
 import { readSettings,savePreferences } from './lib/settings.mjs';
-import { createQuotaReader,selectQuotaConfig } from './lib/quota.mjs';
+import { createQuotaReader,selectQuotaConfig,quotaConfigSummary,quotaModes } from './lib/quota.mjs';
 import { createContextReader,applyNativeContext } from './lib/native-context.mjs';
 export async function activate(ctx){
   let quotaOptions=null;
   const quota=createQuotaReader({getConfig:()=>selectQuotaConfig(quotaOptions)});
   const native=createContextReader(typeof ctx.context?.get==='function'?input=>ctx.context.get(input):null);
   const samples=new Map(),rates=new Map(),times=new Map();
-  let visible=new Set(),settings=readSettings(),settingsRevision=0;
+  let visible=new Set(),settings=readSettings(),settingsRevision=0,quotaSettingsState='unknown';
   const periods=new Set(['today','week','month','all']);
   const usage=async (sid,period='today',details=false)=>{
     try{const {snapshot}=await import('./lib/usage.mjs');return snapshot(sid,{settings,period,details});}
@@ -26,10 +26,10 @@ export async function activate(ctx){
   async function syncQuota(){const task=quota.refresh();for(const sid of visible)show(sid);await task;for(const sid of visible)show(sid);}
   function setQuotaOptions(values){quotaOptions=values&&typeof values==='object'?{quota_mode:values.quota_mode,quota_key:values.quota_key}:null;void syncQuota();}
   async function loadQuotaOptions(){
-    if(typeof ctx.settings?.get!=='function')return;
+    if(typeof ctx.settings?.get!=='function'){quotaSettingsState='unsupported';return;}
     const rev=++settingsRevision;
-    try{const result=await ctx.settings.get();if(rev===settingsRevision)setQuotaOptions(result?.values);}
-    catch{if(rev===settingsRevision)setQuotaOptions(null);}
+    try{const result=await ctx.settings.get();if(rev===settingsRevision){quotaSettingsState='ready';setQuotaOptions(result?.values);}}
+    catch{if(rev===settingsRevision){quotaSettingsState='error';setQuotaOptions(null);}}
   }
   async function updateVisible(sessions){
     const previous=visible;visible=new Set(sessions.map(s=>s.sessionId).filter(Boolean));
@@ -44,7 +44,17 @@ export async function activate(ctx){
       const data=await usage(sid,period,true);
       if(sid&&visible.has(sid)){samples.set(sid,data);times.set(sid,Date.now());await updateContext(sid);show(sid);}
       void syncQuota();
-      return {usage:merged(sid,data)??{error:'请从当前会话底栏打开'},rate:rates.get(sid)??null,quota:quota.get(),preferences:{mode:settings.statusMode??'compact',fields:settings.statusFields??['speed','cache'],exact:settings.exact===true},capabilities:{nativeContext:typeof ctx.context?.get==='function',nativeSettings:typeof ctx.settings?.get==='function'}};
+      return {usage:merged(sid,data)??{error:'请从当前会话底栏打开'},rate:rates.get(sid)??null,quota:quota.get(),quotaConfig:quotaConfigSummary(selectQuotaConfig(quotaOptions)),diagnostics:{quotaSettings:quotaSettingsState,nativeContext:typeof ctx.context?.get!=='function'?'unsupported':native.current(sid)?'ready':'unavailable',database:data?.error?'error':'ready'},preferences:{mode:settings.statusMode??'compact',fields:settings.statusFields??['speed','cache'],exact:settings.exact===true},capabilities:{nativeContext:typeof ctx.context?.get==='function',nativeSettings:typeof ctx.settings?.get==='function',updateSettings:typeof ctx.settings?.update==='function'}};
+    }},
+    setQuotaMode:{async run(input){
+      if(!quotaModes.includes(input?.mode))return {ok:false,reason:'invalid-mode'};
+      if(typeof ctx.settings?.update!=='function'||typeof ctx.settings?.get!=='function')return {ok:false,reason:'unsupported'};
+      try{
+        await ctx.settings.update({values:{quota_mode:input.mode}});
+        await loadQuotaOptions();
+        if(quotaSettingsState!=='ready')return {ok:false,reason:'read-failed'};
+        return {ok:selectQuotaConfig(quotaOptions).mode===input.mode,reason:selectQuotaConfig(quotaOptions).mode===input.mode?null:'not-applied'};
+      }catch{return {ok:false,reason:'save-failed'};}
     }},
     savePreferences:{async run(input,{view}){
       const sid=view.sessionId;
@@ -61,7 +71,7 @@ export async function activate(ctx){
   show(null);
   ctx.workbench.onDidChange(({sessions})=>updateVisible(sessions));
   if(typeof ctx.context?.onDidChange==='function')try{ctx.context.onDidChange(({sessionId})=>{if(visible.has(sessionId))void updateContext(sessionId);});}catch{}
-  if(typeof ctx.settings?.onDidChange==='function')try{ctx.settings.onDidChange(({values})=>{settingsRevision++;setQuotaOptions(values);});}catch{}
+  if(typeof ctx.settings?.onDidChange==='function')try{ctx.settings.onDidChange(({values})=>{settingsRevision++;quotaSettingsState='ready';setQuotaOptions(values);});}catch{}
   ctx.models.onDidGenerate(({sessionId,phase,outputTokensPerSecond:rate,timeToFirstTokenMs})=>{
     if(!sessionId||!visible.has(sessionId))return;
     if(Number.isFinite(rate)&&rate>=0)rates.set(sessionId,{value:rate,estimated:phase==='streaming',phase,ttftMs:phase==='final'&&Number.isFinite(timeToFirstTokenMs)?timeToFirstTokenMs:null});

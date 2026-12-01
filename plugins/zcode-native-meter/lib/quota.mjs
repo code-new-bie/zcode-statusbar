@@ -12,36 +12,55 @@ export function parseQuota(body) {
   if (!result.hours5&&!result.weekly&&!result.mcp) throw Error('未识别套餐窗口');
   return result;
 }
+export const quotaModes=['auto','cn','global','environment','disabled'];
 export function selectQuotaConfig(values,env=process.env){
-  const mode=values?.quota_mode??'environment';
-  if(mode==='disabled')return {site:null,key:null,source:'disabled'};
-  if(mode==='cn'||mode==='global')return {site:mode,key:typeof values?.quota_key==='string'?values.quota_key.trim():null,source:'plugin'};
-  if(mode!=='environment')return {site:null,key:null,source:'invalid'};
-  return {site:env.ZCODE_METER_QUOTA_SITE,key:env.ZCODE_METER_CODING_KEY,source:'environment'};
+  const mode=values?.quota_mode??'auto';
+  if(mode==='disabled')return {site:null,key:null,source:'disabled',mode};
+  if(mode==='cn'||mode==='global')return {site:mode,key:typeof values?.quota_key==='string'?values.quota_key.trim():null,source:'plugin',mode};
+  if(mode!=='environment'&&mode!=='auto')return {site:null,key:null,source:'invalid',mode:'invalid'};
+  // Auto only recognizes an explicitly configured independent environment pair.
+  // Never guess a destination from the selected model or access account credentials.
+  return {site:env.ZCODE_METER_QUOTA_SITE,key:env.ZCODE_METER_CODING_KEY,source:'environment',mode};
+}
+export function quotaConfigSummary(config){
+  return {mode:quotaModes.includes(config.mode)?config.mode:config.mode==='invalid'?'invalid':'auto',site:['cn','global'].includes(config.site)?config.site:null,source:config.source,keyConfigured:typeof config.key==='string'&&config.key.trim().length>0};
+}
+export function quotaError(status){
+  if(status===401||status===403)return 'authentication';
+  if(status===429)return 'rate-limit';
+  if(status>=500)return 'server';
+  return 'http';
 }
 export function createQuotaReader({env=process.env,fetcher=globalThis.fetch,clock=Date.now,getConfig=()=>selectQuotaConfig(null,env)}={}){
   let cached={state:'disabled'},identity=null,pending=null,last=-Infinity,generation=0;
   const get=()=>cached;
   async function refresh(){
-    const {site,key,source}=getConfig();
+    const config=getConfig(),{site,source}=config;
+    const key=typeof config.key==='string'?config.key.trim():null;
     if(!identity||identity.site!==site||identity.key!==key||identity.source!==source){
       identity={site,key,source};generation++;pending=null;last=-Infinity;cached={state:'disabled',source};
     }
-    if(!['cn','global'].includes(site)||!key)return cached={state:'disabled',source,reason:source==='plugin'?'missing-key':source==='invalid'?'invalid-mode':'not-configured'};
+    const info=quotaConfigSummary(config);
+    if(!['cn','global'].includes(site)||!key)return cached={state:'disabled',...info,reason:source==='disabled'?'turned-off':source==='invalid'?'invalid-mode':!['cn','global'].includes(site)?'missing-region':'missing-key'};
     if(pending)return pending;
     if(clock()-last<60000)return cached;
     last=clock();
-    const revision=generation;
-    if(cached.state!=='ok')cached={state:'loading',source};
+    const revision=generation,previous=cached.state==='ok'?cached:null;
+    cached=previous?{...previous,refreshing:true}:{state:'loading',...info};
     pending=(async()=>{
+      let errorCode='network',httpStatus=null;
       try{
         const host=site==='cn'?'https://open.bigmodel.cn':'https://api.z.ai';
         const response=await fetcher(host+'/api/monitor/usage/quota/limit',{headers:{Authorization:key,Accept:'application/json'},redirect:'error',signal:AbortSignal.timeout(8000)});
-        if(!response.ok)throw Error('HTTP '+response.status);
+        if(!response.ok){httpStatus=Number.isInteger(response.status)&&response.status>=100&&response.status<=599?response.status:null;errorCode=quotaError(httpStatus);throw Error('http');}
+        errorCode='invalid-response';
         const data=parseQuota(await response.json());
-        if(revision===generation)cached={state:'ok',source,...data,updatedAt:clock()};
-      }catch{if(revision===generation)cached={state:'error',source,message:'额度查询失败；请核对套餐 Key、地区或接口可用性'};}
-      finally{if(revision===generation)pending=null;}
+        if(revision===generation)cached={state:'ok',...info,...data,updatedAt:clock(),stale:false,refreshing:false};
+      }catch(e){
+        if(errorCode==='network'&&(e?.name==='TimeoutError'||e?.name==='AbortError'))errorCode='timeout';
+        // Do not return raw response bodies, error messages, headers or secrets.
+        if(revision===generation)cached={...(previous??{}),...info,state:previous?'ok':'error',stale:!!previous,refreshing:false,errorCode,httpStatus,failedAt:clock()};
+      }finally{if(revision===generation)pending=null;}
       return cached;
     })();
     return pending;
