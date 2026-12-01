@@ -1,1 +1,1 @@
-{"name":"native-meter-local","description":"ZCode 原生用量监控","owner":{"name":"code-new-bie"},"plugins":[{"name":"zcode-native-meter","source":"./plugins/zcode-native-meter","version":"0.4.0","description":"只读用量监控与原生底栏"}]}
+{"name":"native-meter-local","description":"ZCode 原生用量监控","owner":{"name":"code-new-bie"},"plugins":[{"name":"zcode-native-meter","source":"./plugins/zcode-native-meter","version":"0.5.0","description":"只读用量监控与原生底栏"}]}

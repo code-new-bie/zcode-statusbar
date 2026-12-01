@@ -1,6 +1,6 @@
 # ZCode Statusbar
 
-ZCode 原生底栏与用量监控插件，开发版 v0.4.0。内部插件名 `zcode-native-meter`。
+ZCode 原生底栏与用量监控插件，开发版 v0.5.0。内部插件名 `zcode-native-meter`。
 
 ## 核心约束
 
@@ -72,6 +72,16 @@ GLM 额度：设置 ZCODE_METER_QUOTA_SITE 为 cn 或 global，设置 ZCODE_METE
 - 不修改 app.asar，不新增客户端注入，不写 ZCode SQLite；新增图表只在面板快照查询时读取。
 
 参考： https://github.com/zai-org/ZCode/blob/main/docs/coding-plan-quota-remaining-api.md
+
+## v0.5.0
+
+- 原生上下文：优先调用 ZCode 扩展 `context.get({sessionId})`，订阅 `context.onDidChange`。已完成请求使用 `providerContextTokens`（与原生圆环同口径），草稿或无服务商实测数据时标记估算。容量来自原生模型 metadata；无法读取时按本地配置/SQLite 回退。仅保留类别名和 token 总量，不返回类别条目名称或正文。
+- 展示原生上下文构成（估算）、数据来源；压缩、模型切换等由原生变更事件触发更新。当前公开源码 main 已支持上述接口，ZCode 4.0.0 实机仍需验证；旧宿主或远程会话不可用时不报错。
+- 套餐配置：ZCode 插件管理 → zcode-native-meter → 高级配置，quota_mode 选 cn 或 global，quota_key 填独立 Coding Plan API Key（原生 sensitive 字段）。environment 保留旧环境变量；disabled 显式关闭。通过 `settings.get` 读取本插件自己的配置，监听 `settings.onDidChange`，切换 Key/地区时立即清理旧缓存，防止过期请求覆盖新身份。Key 不进入面板、不写 native-meter.json、不读取账号 OAuth/登录凭证。
+- 独立套餐额度并不必然等于当前 ZCode 登录账号套餐。公开扩展能力表未提供账号 entitlement/quota 查询接口，本版不调用私有 RPC。
+- 流式 TPS 为估算，final 事件为宿主报告值；首字延迟优先使用 final 事件。
+
+上游依据（公开源码 main）：https://github.com/zai-org/ZCode/blob/main/packages/shared/src/extension-host/capabilities.ts 、https://github.com/zai-org/ZCode/blob/main/packages/shared/src/zcode-protocol-v4/context-composition/contract.ts 、https://github.com/zai-org/ZCode/blob/main/docs/plugins/extension-host.md 。
 
 ## 测试
 
