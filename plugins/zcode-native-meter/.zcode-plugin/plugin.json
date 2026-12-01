@@ -1,6 +1,6 @@
 {
   "name": "zcode-native-meter",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "description": "Native ZCode statusbar, local token analytics, context composition and optional Coding Plan quota.",
   "description_i18n": {
     "zh-CN": "原生状态栏、Token 用量、上下文构成和可选 Coding Plan 套餐额度。无需修改客户端。",

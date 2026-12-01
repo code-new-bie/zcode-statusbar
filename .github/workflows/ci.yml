@@ -7,12 +7,40 @@ permissions:
 jobs:
   test:
     strategy:
+      fail-fast: false
       matrix:
         os: [windows-latest, ubuntu-latest]
+        node: ['22.13.0', '22']
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: '22'
+          node-version: ${{ matrix.node }}
       - run: npm test
+  package:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Build marketplace ZIP and verify contents
+        id: build
+        shell: bash
+        run: |
+          set -euo pipefail
+          version=$(node -p "require('./package.json').version")
+          mkdir -p dist
+          file="zcode-statusbar-${version}.zip"
+          git archive --format=zip --output="dist/$file" HEAD README.md marketplace.json assets plugins docs
+          unzip -t "dist/$file"
+          unzip -l "dist/$file" | grep 'plugins/zcode-native-meter/.zcode-plugin/plugin.json'
+          (cd dist && sha256sum "$file" > SHA256SUMS && sha256sum -c SHA256SUMS)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: zcode-statusbar-${{ steps.build.outputs.version }}
+          path: dist/
+          if-no-files-found: error

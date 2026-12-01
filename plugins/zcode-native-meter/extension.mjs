@@ -2,13 +2,13 @@ import { status } from './lib/format.mjs';
 import { readSettings,savePreferences } from './lib/settings.mjs';
 import { createQuotaReader,selectQuotaConfig,quotaConfigSummary,quotaModes } from './lib/quota.mjs';
 import { createContextReader,applyNativeContext } from './lib/native-context.mjs';
-import { createArchiveJob } from './lib/archive-job.mjs';
+import { bounded } from './lib/timeout.mjs';
 export async function activate(ctx){
   let quotaOptions=null;
   const quota=createQuotaReader({getConfig:()=>selectQuotaConfig(quotaOptions)});
-  const native=createContextReader(typeof ctx.context?.get==='function'?input=>ctx.context.get(input):null);
+  const native=createContextReader(typeof ctx.context?.get==='function'?input=>ctx.context.get(input):null,{onUpdate:sid=>{if(visible.has(sid))show(sid);}});
   const samples=new Map(),rates=new Map(),times=new Map(),refreshing=new Map(),detailCache=new Map();
-  const archiveSync=createArchiveJob();
+  let archiveSync=null,archiveCache=null;
   let visible=new Set(),settings=readSettings(),settingsRevision=0,quotaSettingsState='unknown';
   const periods=new Set(['today','week','month','all']);
   const usage=async (sid,period='today',details=false)=>{
@@ -16,7 +16,7 @@ export async function activate(ctx){
     catch{return {sessionId:sid,error:'node:sqlite 不可用或数据库读取失败'};}
   };
   const merged=(sid,data=samples.get(sid))=>applyNativeContext(data,native.current(sid),settings);
-  function show(sid){ctx.slots.update('meter',status(merged(sid),rates.get(sid),quota.get(),settings.statusMode,settings.statusFields),sid?{sessionId:sid}:'app');}
+  function show(sid){try{const result=ctx.slots.update('meter',status(merged(sid),rates.get(sid),quota.get(),settings.statusMode,settings.statusFields),sid?{sessionId:sid}:'app');if(result?.catch)void result.catch(()=>{});}catch{}}
   async function updateContext(sid){if(!sid||!visible.has(sid))return;await native.refresh(sid);if(visible.has(sid))show(sid);}
   async function refresh(sid,force=false){
     if(!sid||!visible.has(sid))return;
@@ -32,11 +32,11 @@ export async function activate(ctx){
   async function loadQuotaOptions(){
     if(typeof ctx.settings?.get!=='function'){quotaSettingsState='unsupported';return;}
     const rev=++settingsRevision;
-    try{const result=await ctx.settings.get();if(rev===settingsRevision){quotaSettingsState='ready';setQuotaOptions(result?.values);}}
+    try{const result=await bounded(()=>ctx.settings.get());if(rev===settingsRevision){quotaSettingsState='ready';setQuotaOptions(result?.values);}}
     catch{if(rev===settingsRevision){quotaSettingsState='error';setQuotaOptions({quota_mode:'disabled'});}}
   }
   async function updateVisible(sessions){
-    const previous=visible;visible=new Set(sessions.map(s=>s.sessionId).filter(Boolean));
+    const previous=visible;visible=new Set((Array.isArray(sessions)?sessions:[]).map(s=>s?.sessionId).filter(Boolean));
     for(const sid of previous)if(!visible.has(sid)){samples.delete(sid);rates.delete(sid);times.delete(sid);native.forget(sid);refreshing.delete(sid);detailCache.delete(sid);}
     await Promise.all([...visible].map(sid=>refresh(sid)));
     for(const sid of visible)void updateContext(sid);
@@ -50,15 +50,15 @@ export async function activate(ctx){
       if(sid&&visible.has(sid)&&data&&!data.error)detailCache.set(sid,{period,data,at:cached?.data===data?cached.at:Date.now()});
       if(sid&&visible.has(sid)){samples.set(sid,data);times.set(sid,Date.now());await updateContext(sid);show(sid);}
       void syncQuota();
-      let archive={state:'empty'};try{const mod=await import('./lib/archive.mjs');archive=mod.archiveSummary();}catch{archive={state:'error'};}
+      let archive={state:'empty'};try{if(!input?.force&&archiveCache&&Date.now()-archiveCache.at<30000)archive=archiveCache.data;else{const mod=await import('./lib/archive.mjs');archive=mod.archiveSummary();archiveCache={data:archive,at:Date.now()};}}catch{archive={state:'error'};}
       return {archive,usage:merged(sid,data)??{error:'请从当前会话底栏打开'},rate:rates.get(sid)??null,quota:quota.get(),quotaConfig:quotaConfigSummary(selectQuotaConfig(quotaOptions)),diagnostics:{quotaSettings:quotaSettingsState,nativeContext:typeof ctx.context?.get!=='function'?'unsupported':native.current(sid)?'ready':'unavailable',database:data?.error?'error':'ready'},preferences:{mode:settings.statusMode??'compact',fields:settings.statusFields??['speed','cache'],exact:settings.exact===true},capabilities:{nativeContext:typeof ctx.context?.get==='function',nativeSettings:typeof ctx.settings?.get==='function',updateSettings:typeof ctx.settings?.update==='function'}};
     }},
-    syncArchive:{async run(input){if(input?.confirm!==true)return {ok:false,message:'请先确认本地历史保留'};return archiveSync();}},
+    syncArchive:{async run(input){if(input?.confirm!==true)return {ok:false,message:'请先确认本地历史保留'};try{if(!archiveSync){const mod=await import('./lib/archive-job.mjs');archiveSync??=mod.createArchiveJob();}const result=await archiveSync();archiveCache=null;return result;}catch{return {ok:false,message:'宿主不支持归档工作线程；请使用 CLI'};}}},
     setQuotaMode:{async run(input){
       if(!quotaModes.includes(input?.mode))return {ok:false,reason:'invalid-mode'};
       if(typeof ctx.settings?.update!=='function'||typeof ctx.settings?.get!=='function')return {ok:false,reason:'unsupported'};
       try{
-        await ctx.settings.update({values:{quota_mode:input.mode}});
+        await bounded(()=>ctx.settings.update({values:{quota_mode:input.mode}}));
         await loadQuotaOptions();
         if(quotaSettingsState!=='ready')return {ok:false,reason:'read-failed'};
         return {ok:selectQuotaConfig(quotaOptions).mode===input.mode,reason:selectQuotaConfig(quotaOptions).mode===input.mode?null:'not-applied'};
@@ -77,10 +77,10 @@ export async function activate(ctx){
   }});
   ctx.commands.register('open-meter',({scope})=>ctx.views.open('meter',scope.kind==='session'?{sessionId:scope.sessionId}:scope.kind==='workspace'?{workspace:scope.workspace}:'app'));
   show(null);
-  ctx.workbench.onDidChange(({sessions})=>updateVisible(sessions));
+  ctx.workbench.onDidChange(({sessions})=>{void updateVisible(sessions).catch(()=>{});});
   if(typeof ctx.context?.onDidChange==='function')try{ctx.context.onDidChange(({sessionId})=>{if(visible.has(sessionId))void updateContext(sessionId);});}catch{}
   if(typeof ctx.settings?.onDidChange==='function')try{ctx.settings.onDidChange(({values})=>{settingsRevision++;quotaSettingsState='ready';setQuotaOptions(values);});}catch{}
-  ctx.models.onDidGenerate(({sessionId,phase,outputTokensPerSecond:rate,timeToFirstTokenMs})=>{
+  if(typeof ctx.models?.onDidGenerate==='function')ctx.models.onDidGenerate(({sessionId,phase,outputTokensPerSecond:rate,timeToFirstTokenMs})=>{
     if(!sessionId||!visible.has(sessionId))return;
     if(Number.isFinite(rate)&&rate>=0)rates.set(sessionId,{value:rate,estimated:phase==='streaming',phase,ttftMs:phase==='final'&&Number.isFinite(timeToFirstTokenMs)?timeToFirstTokenMs:null});
     else if(phase!=='streaming')rates.delete(sessionId);
@@ -90,5 +90,5 @@ export async function activate(ctx){
   });
   // Read only this plugin's host-managed options, never ZCode account credential files.
   await loadQuotaOptions();
-  await updateVisible(await ctx.workbench.visibleSessions());
+  try{await updateVisible(await bounded(()=>ctx.workbench.visibleSessions()));}catch{/* Workbench events can recover after startup. */}
 }

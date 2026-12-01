@@ -1,0 +1,21 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {DatabaseSync} from 'node:sqlite';
+import {Worker} from 'node:worker_threads';
+import {mkdtempSync,rmSync,readFileSync,existsSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {createHash} from 'node:crypto';
+import {createContextReader} from '../plugins/zcode-native-meter/lib/native-context.mjs';
+import {snapshot} from '../plugins/zcode-native-meter/lib/usage.mjs';
+import {archiveSummary} from '../plugins/zcode-native-meter/lib/archive.mjs';
+import {createArchiveJob} from '../plugins/zcode-native-meter/lib/archive-job.mjs';
+const raw={sessionId:'s',phase:'request',model:{providerId:'p',modelId:'m',contextWindow:100000},estimatedTokens:500,providerContextTokens:520};
+test('native context host timeout resolves to fallback and ignores late response',async()=>{let late;const r=createContextReader(()=>new Promise(resolve=>late=resolve),{timeoutMs:15,minIntervalMs:0});assert.equal(await r.refresh('s'),null);late(raw);await Promise.resolve();assert.equal(r.current('s'),null);});
+test('coalesced native reads do not block on continuous events and trailing update arrives',async()=>{const resolvers=[],values=[];const reader=createContextReader(()=>new Promise(resolve=>resolvers.push(resolve)),{minIntervalMs:0,onUpdate:(_,v)=>values.push(v.used)});const p=reader.refresh('s');const same=reader.refresh('s');assert.equal(same,p);resolvers[0](raw);await p;assert.equal(resolvers.length,2);resolvers[1]({...raw,providerContextTokens:600});await new Promise(resolve=>setImmediate(resolve));assert.deepEqual(values,[520,600]);assert.equal(reader.current('s').used,600);});
+const hash=p=>createHash('sha256').update(readFileSync(p)).digest('hex');
+function makeDb(t,size){const dir=mkdtempSync(join(tmpdir(),'meter-release-')),path=join(dir,'source.sqlite');t.after(()=>rmSync(dir,{recursive:true,force:true}));const db=new DatabaseSync(path);
+db.exec("CREATE TABLE session(id TEXT PRIMARY KEY,parent_id TEXT,title TEXT);INSERT INTO session VALUES('s',NULL,'private');CREATE TABLE model_usage(id TEXT PRIMARY KEY,session_id TEXT,status TEXT,completed_at INTEGER,input_tokens INTEGER,output_tokens INTEGER,cache_read_input_tokens INTEGER,model_id TEXT,provider_id TEXT);CREATE INDEX session_usage_idx ON model_usage(session_id);");
+const time=new Date(2026,11,1,12).getTime();db.prepare("WITH RECURSIVE seq(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM seq WHERE n<?) INSERT INTO model_usage SELECT 'id'||n,'s','completed',?,100,10,80,'m','p' FROM seq").run(size,time);db.close();return {dir,path,time};}
+test('50k requests: lightweight and detail totals reconcile without source writes',{timeout:20000},t=>{const {path,time}=makeDb(t,50000),before=hash(path);let start=performance.now();const light=snapshot('s',{path,now:time,light:true,settings:{}});const lightMs=performance.now()-start;start=performance.now();const detail=snapshot('s',{path,now:time,details:true,settings:{}});t.diagnostic('light '+lightMs.toFixed(1)+' ms; detail '+(performance.now()-start).toFixed(1)+' ms (synthetic fixture)');assert.equal(light.error,undefined);assert.equal(detail.error,undefined);assert.equal(light.family.requests,50000);assert.equal(light.family.input,5000000);assert.deepEqual(light.family,detail.family);assert.equal(detail.global.input,5000000);assert.equal(detail.recent.length,30);assert.equal(hash(path),before);});
+test('real archive worker, concurrent callers coalesce, source stays read-only',{timeout:20000},async t=>{const {dir,path}=makeDb(t,50),target=join(dir,'.zcode','native-meter','archive.sqlite'),before=hash(path);let count=0;const sync=createArchiveJob({makeWorker:url=>{count++;return new Worker(url,{env:{...process.env,HOME:dir,USERPROFILE:dir,ZCODE_USAGE_DB:path}});},timeoutMs:15000});assert.equal(existsSync(target),false);const a=sync(),b=sync();assert.equal(a,b);const result=await a;assert.equal(result.ok,true);assert.equal(count,1);assert.equal(archiveSummary(target).requests,50);assert.equal(hash(path),before);});

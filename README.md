@@ -1,6 +1,6 @@
 # ZCode Statusbar
 
-ZCode 原生底栏与用量监控插件，开发版 v0.8.0。内部插件名 `zcode-native-meter`。
+ZCode 原生底栏与用量监控插件，稳定候选版 v0.9.0。内部插件名 `zcode-native-meter`。
 
 ## 核心约束
 
@@ -113,6 +113,14 @@ node plugins/zcode-native-meter/cli.mjs --archive export
 
 最后一条输出 JSON Lines 到 stdout，可自行重定向至本地文件（不要公开用量数据）。登录账号额度仍未接入，不使用 UI Automation。
 - 官方表字段依据：https://github.com/zai-org/ZCode/blob/main/apps/zcode-cli/packages/adapters/src/storage/session-store/schema.baseline.sql 。真实 4.0.0 安装验证仍为发布门禁。
+
+## v0.9.0：稳定候选版
+
+- 原生上下文和配置读取增加 3 秒等待上限；超时回退 SQLite，不让页面无限等待。上下文请求合并并节流，切换会话丢弃旧结果；宿主未提供生成事件时保留历史速度。
+- 归档工作线程改为按需加载，避免可选能力影响插件启动。归档文件使用独占创建及受限 Unix 权限，归档摘要缓存 30 秒；手动刷新绕过缓存。
+- CI 测试 Windows/Linux × Node 22.13.0/22 最新版；通过后构建可下载的插件市场 ZIP、SHA256SUMS。
+- 这是发布候选版本，不等同于 ZCode Desktop 4.0.0 实机认证。正式 1.0.0 的发布条件见 [发布验收清单](docs/RELEASE-CHECKLIST.md)。
+- 登录账号额度、费用估算、自动增量归档、远程统计、中英文界面等不作为当前稳定核心的已完成功能；不提供无效占位入口。
 
 ## 测试
 

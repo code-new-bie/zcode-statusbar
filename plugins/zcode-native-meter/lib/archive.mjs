@@ -1,6 +1,6 @@
 import { DatabaseSync } from 'node:sqlite';
 import { createHash } from 'node:crypto';
-import { existsSync, lstatSync, statSync, realpathSync, mkdirSync } from 'node:fs';
+import { existsSync, lstatSync, statSync, realpathSync, mkdirSync, openSync, closeSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { dbPath } from './usage.mjs';
@@ -24,7 +24,7 @@ function openArchive(path,write=false){
   const existed=existsSync(path);
   if(!existed&&!write)return null;
   if(existed&&(lstatSync(path).isSymbolicLink()||!statSync(path).isFile()))throw Error('unsafe archive path');
-  if(write)mkdirSync(dirname(path),{recursive:true});
+  if(write){mkdirSync(dirname(path),{recursive:true,mode:0o700});if(!existed){const fd=openSync(path,'wx',0o600);closeSync(fd);}}
   const db=new DatabaseSync(path,{readOnly:!write});
   try{
     db.exec('PRAGMA busy_timeout=500;');
