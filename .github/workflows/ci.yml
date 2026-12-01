@@ -2,6 +2,12 @@ name: CI
 on:
   push:
   pull_request:
+  workflow_dispatch:
+    inputs:
+      publish_candidate:
+        description: 'Publish a 0.x prerelease after all checks pass'
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
@@ -20,6 +26,8 @@ jobs:
       - run: npm test
   package:
     needs: test
+    outputs:
+      version: ${{ steps.build.outputs.version }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -44,3 +52,39 @@ jobs:
           name: zcode-statusbar-${{ steps.build.outputs.version }}
           path: dist/
           if-no-files-found: error
+  publish-candidate:
+    if: github.event_name == 'workflow_dispatch' && inputs.publish_candidate && github.ref == 'refs/heads/main'
+    needs: package
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: zcode-statusbar-${{ needs.package.outputs.version }}
+          path: dist
+      - name: Verify and publish prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.package.outputs.version }}
+          TARGET_SHA: ${{ github.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$VERSION" =~ ^0\.[0-9]+\.[0-9]+$ ]]
+          [[ "$TARGET_SHA" =~ ^[0-9a-f]{40}$ ]]
+          cd dist
+          sha256sum -c SHA256SUMS
+          unzip -t "zcode-statusbar-$VERSION.zip"
+          tag="v$VERSION"
+          # Reject existing release/tag; do not overwrite assets or retarget a tag.
+          refs=$(gh api --paginate "repos/$GH_REPO/git/matching-refs/tags/$tag" --jq '.[].ref')
+          if grep -Fxq "refs/tags/$tag" <<< "$refs"; then
+            echo "Tag already exists; choose a new version."
+            exit 1
+          fi
+          gh release create "$tag" "zcode-statusbar-$VERSION.zip" SHA256SUMS \
+            --repo "$GH_REPO" --target "$TARGET_SHA" --prerelease \
+            --title "ZCode Statusbar $tag (release candidate)" \
+            --notes "Automated tests and package verification passed. ZCode desktop real-client acceptance is still required; see docs/RELEASE-CHECKLIST.md."

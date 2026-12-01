@@ -5,13 +5,14 @@ import { createContextReader,applyNativeContext } from './lib/native-context.mjs
 import { bounded } from './lib/timeout.mjs';
 import { createSessionCache } from './lib/session-cache.mjs';
 export async function activate(ctx){
-  let quotaOptions=null;
+  // Do not use legacy environment credentials before the host has resolved its saved choice.
+  let quotaOptions={quota_mode:'disabled'};
   const quota=createQuotaReader({getConfig:()=>selectQuotaConfig(quotaOptions)});
   const native=createContextReader(typeof ctx.context?.get==='function'?input=>ctx.context.get(input):null,{onUpdate:sid=>{if(visible.has(sid))show(sid);}});
   const samples=new Map(),rates=new Map(),times=new Map(),refreshing=new Map(),forceAgain=new Set();
   const cache=createSessionCache({periodStart:(period,now)=>{if(period==='all')return null;const d=new Date(now);d.setHours(0,0,0,0);if(period==='week')d.setDate(d.getDate()-(d.getDay()+6)%7);if(period==='month')d.setDate(1);return d.getTime();}});
   let archiveSync=null,archiveCache=null;
-  let visible=new Set(),settings=readSettings(),settingsRevision=0,quotaSettingsState='unknown';
+  let visible=new Set(),settings=readSettings(),settingsRevision=0,quotaSettingsState='unknown',workbenchRevision=0;
   const periods=new Set(['today','week','month','all']);
   const usage=async (sid,period='today',details=false)=>{
     try{const {snapshot}=await import('./lib/usage.mjs');return snapshot(sid,{settings,period,details,light:!details});}
@@ -37,7 +38,7 @@ export async function activate(ctx){
   async function syncQuota(){const task=quota.refresh();for(const sid of visible)show(sid);await task;for(const sid of visible)show(sid);}
   function setQuotaOptions(values){quotaOptions=values&&typeof values==='object'?{quota_mode:values.quota_mode,quota_key:values.quota_key}:null;void syncQuota();}
   async function loadQuotaOptions(){
-    if(typeof ctx.settings?.get!=='function'){quotaSettingsState='unsupported';return;}
+    if(typeof ctx.settings?.get!=='function'){quotaSettingsState='unsupported';setQuotaOptions(null);return;}
     const rev=++settingsRevision;
     try{const result=await bounded(()=>ctx.settings.get());if(rev===settingsRevision){quotaSettingsState='ready';setQuotaOptions(result?.values);}}
     catch{if(rev===settingsRevision){quotaSettingsState='error';setQuotaOptions({quota_mode:'disabled'});}}
@@ -92,7 +93,7 @@ export async function activate(ctx){
   }});
   ctx.commands.register('open-meter',({scope})=>ctx.views.open('meter',scope.kind==='session'?{sessionId:scope.sessionId}:scope.kind==='workspace'?{workspace:scope.workspace}:'app'));
   show(null);
-  ctx.workbench.onDidChange(({sessions})=>{void updateVisible(sessions).catch(()=>{});});
+  ctx.workbench.onDidChange(({sessions})=>{workbenchRevision++;void updateVisible(sessions).catch(()=>{});});
   if(typeof ctx.context?.onDidChange==='function')try{ctx.context.onDidChange(({sessionId})=>{if(visible.has(sessionId))void updateContext(sessionId);});}catch{}
   if(typeof ctx.settings?.onDidChange==='function')try{ctx.settings.onDidChange(({values})=>{settingsRevision++;quotaSettingsState='ready';setQuotaOptions(values);});}catch{}
   if(typeof ctx.models?.onDidGenerate==='function')try{ctx.models.onDidGenerate(({sessionId,phase,outputTokensPerSecond:rate,timeToFirstTokenMs})=>{
@@ -105,5 +106,5 @@ export async function activate(ctx){
   });}catch{/* Optional generation events may be unavailable. */}
   // Read only this plugin's host-managed options, never ZCode account credential files.
   await loadQuotaOptions();
-  try{await updateVisible(await bounded(()=>ctx.workbench.visibleSessions()));}catch{/* Workbench events can recover after startup. */}
+  try{const revision=workbenchRevision;const sessions=await bounded(()=>ctx.workbench.visibleSessions());if(revision===workbenchRevision)await updateVisible(sessions);}catch{/* Workbench events can recover after startup. */}
 }
