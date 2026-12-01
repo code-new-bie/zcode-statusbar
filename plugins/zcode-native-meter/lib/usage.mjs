@@ -1,16 +1,19 @@
 import { DatabaseSync } from 'node:sqlite';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { readFileSync } from 'node:fs';
+import { readSettings } from './settings.mjs';
 export const dbPath = () => process.env.ZCODE_USAGE_DB || join(homedir(), '.zcode','cli','db','db.sqlite');
-export function config() {
-  try { return JSON.parse(readFileSync(join(homedir(),'.zcode','native-meter.json'),'utf8')); }
-  catch { return {}; }
+export const config=readSettings;
+export function periodStart(period, now=Date.now()){
+  const d=new Date(now); d.setHours(0,0,0,0);
+  if(period==='week')d.setDate(d.getDate()-(d.getDay()+6)%7);
+  if(period==='month')d.setDate(1);
+  return period==='all'?null:d.getTime();
 }
 const num = x => typeof x === 'number' && Number.isFinite(x) && x >= 0 ? x : null;
 export function ratio(a,b) { return num(a) !== null && num(b) > 0 ? 100*a/b : null; }
 const col = (db,table) => new Set(db.prepare(`PRAGMA table_info(${table})`).all().map(r=>r.name));
-export function snapshot(sid, { path = dbPath(), settings = config(), now = Date.now() } = {}) {
+export function snapshot(sid, { path = dbPath(), settings = config(), now = Date.now(), period = 'today' } = {}) {
   if (!sid) return {error:'未选择会话', sessionId:null};
   let db;
   try {
@@ -41,9 +44,11 @@ export function snapshot(sid, { path = dbPath(), settings = config(), now = Date
     const provider = row?.provider_id ?? null;
     const win = num(settings.contextWindows?.[`${provider}/${model}`] ?? settings.contextWindows?.[model]);
     const contextPct = row && win>0 ? ratio(row.input_tokens,win) : null;
-    const day = shape(aggregate('', 'completed_at>=?', new Date(new Date(now).setHours(0,0,0,0)).getTime()));
+    const start=periodStart(period,now);
+    const global=shape(start===null?aggregate('','1=1'):aggregate('','completed_at>=?',start));
+    const day=period==='today'?global:null;
     const models = m.has('model_id') ? db.prepare(`${cte}SELECT model_id, ${totals} FROM model_usage WHERE ${done} AND ${where} GROUP BY model_id ORDER BY requests DESC LIMIT 30`).all(sid).map(r=>({model:r.model_id,...shape(r)})) : [];
-    return {sessionId:sid,main,family,agentCount,agents:agentRows,models,today:day,latest:row?{model,provider,input:num(row.input_tokens),output:num(row.output_tokens),ttftMs:num(row.time_to_first_token_ms),outputRate:ms>=200 && ms<3600000 && num(row.output_tokens)>0 ? row.output_tokens*1000/ms:null,completedAt:row.completed_at}:null,context:{used:row?num(row.input_tokens):null,window:win>0?win:null,pct:contextPct,estimated:true},sampledAt:now};
+    return {sessionId:sid,main,family,agentCount,agents:agentRows,models,today:day,global,period,latest:row?{model,provider,input:num(row.input_tokens),output:num(row.output_tokens),ttftMs:num(row.time_to_first_token_ms),outputRate:ms>=200 && ms<3600000 && num(row.output_tokens)>0 ? row.output_tokens*1000/ms:null,completedAt:row.completed_at}:null,context:{used:row?num(row.input_tokens):null,window:win>0?win:null,modelKey:model?(provider?`${provider}/${model}`:model):null,pct:contextPct,estimated:true},sampledAt:now};
   } catch (e) {return {sessionId:sid,error:e.message,sampledAt:now};}
   finally {db?.close();}
 }
