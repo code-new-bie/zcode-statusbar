@@ -1,0 +1,6 @@
+node_modules/
+*.zip
+.env
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm

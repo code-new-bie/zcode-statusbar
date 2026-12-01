@@ -1,0 +1,17 @@
+{
+  "name":"zcode-native-meter",
+  "version":"0.1.0",
+  "description":"Read-only usage monitor with native composer status. ZCode Desktop 3.18.2+.",
+  "description_i18n":{"zh-CN":"原生底栏、只读用量监控、套餐额度和会话统计"},
+  "author":{"name":"code-new-bie"},
+  "extension":{
+    "engines":{"zcode":"^1.4.0"},
+    "main":"./extension.mjs",
+    "activationEvents":["onAvailable"],
+    "contributes":{
+      "commands":[{"id":"open-meter","title":{"zh-CN":"打开用量监控","en-US":"Open usage monitor"}}],
+      "views":[{"id":"meter","title":{"zh-CN":"用量监控","en-US":"Usage Monitor"},"icon":"activity"}]
+    }
+  },
+  "slots":{"composer.status":[{"id":"meter","icon":"activity","target":{"command":"open-meter"}}]}
+}

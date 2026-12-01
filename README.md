@@ -1,3 +1,59 @@
 # ZCode Statusbar
 
-ZCode 原生状态栏与用量监控插件。目标：不修改 `app.asar`，不注入客户端代码，只读访问用量数据库。
+ZCode 原生底栏与用量监控插件，开发版 v0.1.0。内部插件名 `zcode-native-meter`。
+
+## 核心约束
+
+- 不修改 app.asar，不注入客户端代码，不修改客户端数据库。
+- 通过原生 composer.status 和扩展视图实现显示；SQLite readOnly + query_only。
+- 不依赖第三方 npm 包，不上传对话数据。
+- GLM 套餐查询默认关闭，仅用户显式配置后向指定官方域名发送专用 Key；禁止重定向。
+
+## 功能
+
+实时生成速度、TTFT、已完成请求的会话树输入/输出/思考 Token、缓存读取及命中率、子会话分项、按模型累计、当日全局累计、上下文占比估算、可选 GLM 套餐额度。缓存及思考不额外累加到输入输出总量；上下文不是客户端实时精确占用。子会话不等于正在运行的智能体。
+
+## 安装（实验版）
+
+目标 ZCode Desktop 3.18.2+，扩展 API 1.4，扩展运行时 Node.js 22.13+（node:sqlite）。实际宿主运行时及安装路径尚待 Windows 客户端验证。
+
+在 ZCode 中尝试：
+
+```text
+/plugin marketplace add code-new-bie/zcode-statusbar
+/plugin install zcode-native-meter@native-meter-local
+```
+
+重新打开会话，点击状态栏进入统计视图。如市场安装失败，请反馈插件日志和客户端版本。尚未发布正式 Release。
+
+## 配置
+
+默认数据库：用户目录 .zcode/cli/db/db.sqlite，可通过 ZCODE_USAGE_DB 环境变量覆盖。
+
+可选文件：用户目录 .zcode/native-meter.json，例如（窗口大小仅示意，按实际模型填写）：
+
+```json
+{"contextWindows":{"your-model-id":128000}}
+```
+
+未配置窗口时显示未知。当前上下文用最近已完成主请求输入量估算。
+
+GLM 额度：设置 ZCODE_METER_QUOTA_SITE 为 cn 或 global，设置 ZCODE_METER_CODING_KEY 为专用 Coding Plan Key，并重启宿主以继承环境变量。不要将 Key 写入仓库或日志。查询缓存 60 秒，接口异常时显示未知。
+
+## 测试
+
+```sh
+npm test
+node plugins/zcode-native-meter/cli.mjs <session-id>
+```
+
+7 项模拟测试覆盖只读哈希、会话树隔离、缓存计数、缺失字段、额度解析与网络限制、原生宿主调用。CI 在 Windows/Linux 执行测试。真实客户端 API、数据库版本以及额度真实返回仍待验收。
+
+Windows 验收：安装前后使用 Get-FileHash 对实际客户端 resources/app.asar 计算 SHA256，确认一致；验证发送消息、切换会话、启动子任务、点击底栏打开视图、额度禁用及启用。若数据库 schema 不兼容，提供表结构（不要提供对话内容或密钥）。
+
+## 参考
+
+- https://github.com/zai-org/zcode-plugins/blob/main/UI_PLUGIN.md
+- https://github.com/shy3130/zcode-tps-monitor
+
+这是独立实现的实验版；请勿将模拟测试当作真实客户端兼容性认证。
