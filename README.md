@@ -1,6 +1,6 @@
 # ZCode Statusbar
 
-ZCode 原生底栏与用量监控插件，开发版 v0.3.0。内部插件名 `zcode-native-meter`。
+ZCode 原生底栏与用量监控插件，开发版 v0.4.0。内部插件名 `zcode-native-meter`。
 
 ## 核心约束
 
@@ -61,6 +61,17 @@ GLM 额度：设置 ZCODE_METER_QUOTA_SITE 为 cn 或 global，设置 ZCODE_METE
 - 统计面板避免每次刷新重复查询会话树，周期切换丢弃过期响应；自然周期显示起始日。
 - 套餐接口仍需独立 Key，尚未接入 ZCode 登录账号额度。
 - 配置格式参考 https://zcode.z.ai/cn/docs/configuration 。
+
+## v0.4.0
+
+- 状态栏自定义 1–3 个字段及顺序；默认保持速度 + 缓存。建议最多 2 项，实际宽度由宿主管理。
+- 全局用量趋势：今日按小时、本周和本月按自然日、累计模式展示最近 30 天；累计总量仍为数据库全部已完成请求。可切换输入、输出、请求数，点击柱查看精确分桶数据。
+- 当前会话及全局模型按 provider + model 分组，展示缓存率、有效请求的加权输出速度估算、平均 TTFT；子会话新增相同指标，保留独立统计。缺少时间或缓存字段显示未知。
+- 根据 ZCode 官方 quota API 文档修正 API Key 鉴权（直接传 Key，不加 Bearer）及 5 小时、Weekly、MCP 窗口匹配；保留 CREDIT_LIMIT 兼容，仍需独立套餐 Key。
+- 内置套餐模型窗口由服务端下发，尚无已验证公开扩展读取方式；保持只读本地配置及手动覆盖，未读取账号登录凭证。
+- 不修改 app.asar，不新增客户端注入，不写 ZCode SQLite；新增图表只在面板快照查询时读取。
+
+参考： https://github.com/zai-org/ZCode/blob/main/docs/coding-plan-quota-remaining-api.md
 
 ## 测试
 
