@@ -1,6 +1,6 @@
 # ZCode Statusbar
 
-ZCode 原生底栏与用量监控插件，开发版 v0.6.1。内部插件名 `zcode-native-meter`。
+ZCode 原生底栏与用量监控插件，开发版 v0.7.0。内部插件名 `zcode-native-meter`。
 
 ## 核心约束
 
@@ -96,6 +96,14 @@ GLM 额度：设置 ZCODE_METER_QUOTA_SITE 为 cn 或 global，设置 ZCODE_METE
 - 新增 account 模式及原生账号模型识别诊断。当前 ZCode 公开扩展能力表尚未开放账号额度，因此此模式明确显示未支持，不读取账号凭据、不调用私有 IPC、不发送独立 Key、不读取跨账号缓存。
 - 原有独立套餐模式继续可用；当前会话为账号模型时明确提示独立额度可能不是当前账号额度。
 - 完整上游接入契约见 [docs/account-quota-integration.md](docs/account-quota-integration.md)。这不是已实现的账号额度查询；等待宿主提供只读、身份隔离的能力后才能真正接入。
+
+## v0.7.0：Windows 登录账号原生界面快照（实验）
+
+- 选择 account 模式，在用量面板点击「4 秒后采集原生额度」，随后打开 ZCode 原生「编程套餐 / Coding Plan」剩余额度面板并保持 ZCode 在前台。通过 Windows UI Automation 读取已经显示的 5 小时、每周剩余百分比，若存在明确的工具调用/ZCode MCP 行也分别显示。
+- 只识别官方 CodingPlanUsageRemainingPanel 的中英文精确标签；必须找到一个可访问且无歧义的套餐卡片和两条完整额度行。无法找到、多个卡片或未在 ZCode 前台时拒绝返回，不猜测。
+- 不读取凭据、缓存数据库、进程内存、截图或任意窗口文字；固定本地 PowerShell 脚本仅将白名单字段的数字与状态返回插件。不修改 ASAR、不注入、不操作鼠标键盘、不请求账号网络接口。
+- 采集值仅在内存保留 90 秒，状态栏在选用额度字段时带 UI 前缀，过期、切换会话/来源或清除后不再展示。不能验证原生卡片的实际账号/团队项目与当前会话一致，故为用户主动采集的显示快照，不是自动同步或实时账号 API。
+- Windows PowerShell 5.1 / UI Automation 必须可用；遵守系统脚本执行策略，不尝试修改策略。自动化测试验证解析及边界，不代表真实 ZCode 4.0.0 UIA 树已适配。真实安装后需验证原生卡片可访问性；不支持时仍保留独立 Key 方案。
 
 ## 测试
 

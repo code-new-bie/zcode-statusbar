@@ -1,6 +1,6 @@
 {
   "name": "zcode-native-meter",
-  "version": "0.6.1",
+  "version": "0.7.0",
   "description": "Native ZCode statusbar, local token analytics, context composition and optional Coding Plan quota.",
   "description_i18n": {
     "zh-CN": "原生状态栏、Token 用量、上下文构成和可选 Coding Plan 套餐额度。无需修改客户端。",
@@ -54,7 +54,7 @@
     "quota_mode": {
       "type": "string",
       "title": "套餐来源（auto / account / cn / global / environment / disabled）",
-      "description": "account 为登录账号模式（当前需宿主开放接口，不查询独立 Key）；其余模式保持兼容。",
+      "description": "account 为 Windows 原生界面手动采集实验模式，不查询独立 Key；其余模式保持兼容。",
       "default": "auto",
       "required": false
     },
